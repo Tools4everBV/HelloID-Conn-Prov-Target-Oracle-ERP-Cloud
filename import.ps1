@@ -76,14 +76,93 @@ function ConvertTo-HelloIDAccountObject {
     }
     Write-Output $helloidAccountObject
 }
+
+function ConvertTo-Base64Url {
+    [CmdletBinding()]
+    param (
+        [byte[]]
+        $Bytes
+    )
+    Write-Output ([System.Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_'))
+}
+
+function New-Oracle-ERP-CloudJwtAssertion {
+    [CmdletBinding()]
+    param (
+        [string]
+        $Subject,
+
+        [System.Security.Cryptography.X509Certificates.X509Certificate2]
+        $Certificate
+    )
+    if (-not $Certificate.HasPrivateKey) {
+        throw 'The certificate does not have a private key.'
+    }
+    $currentUnixTime = [System.DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $header = [ordered]@{
+        alg = 'RS256'
+        typ = 'JWT'
+        kid = $actionContext.Configuration.CertificateAlias
+        x5t = ConvertTo-Base64Url -Bytes $Certificate.GetCertHash()
+    } | ConvertTo-Json -Compress
+    $payload = [ordered]@{
+        sub = $Subject
+        iss = $actionContext.Configuration.ClientId
+        aud = 'https://identity.oraclecloud.com/'
+        iat = $currentUnixTime - 60 # Allow for clock skew between agent and Oracle
+        exp = $currentUnixTime + 300
+        jti = [guid]::NewGuid().ToString()
+    } | ConvertTo-Json -Compress
+    $encodedHeader = ConvertTo-Base64Url -Bytes ([System.Text.Encoding]::UTF8.GetBytes($header))
+    $encodedPayload = ConvertTo-Base64Url -Bytes ([System.Text.Encoding]::UTF8.GetBytes($payload))
+    $unsignedToken = "$encodedHeader.$encodedPayload"
+    $rsaPrivateKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+    $signature = $rsaPrivateKey.SignData(
+        [System.Text.Encoding]::UTF8.GetBytes($unsignedToken),
+        [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+        [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+    )
+    Write-Output "$unsignedToken.$(ConvertTo-Base64Url -Bytes $signature)"
+}
+
+function Get-Oracle-ERP-CloudAccessToken {
+    # Oracle Fusion endpoints (hcmRestApi) do not support the client credentials grant.
+    # The JWT user assertion grant runs the API calls as the configured Fusion user.
+    [CmdletBinding()]
+    param ()
+    $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        [System.Convert]::FromBase64String($actionContext.Configuration.CertificateBase64String),
+        $actionContext.Configuration.CertificatePassword,
+        [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
+    )
+    try {
+        $splatGetTokenParams = @{
+            Uri         = "$($actionContext.Configuration.IdentityDomainUrl.TrimEnd('/'))/oauth2/v1/token"
+            Method      = 'POST'
+            ContentType = 'application/x-www-form-urlencoded;charset=UTF-8'
+            Body        = @{
+                grant_type            = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+                assertion             = New-Oracle-ERP-CloudJwtAssertion -Subject $actionContext.Configuration.UserName -Certificate $certificate
+                scope                 = $actionContext.Configuration.Scope
+                client_assertion_type = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+                client_assertion      = New-Oracle-ERP-CloudJwtAssertion -Subject $actionContext.Configuration.ClientId -Certificate $certificate
+            }
+        }
+    }
+    finally {
+        # Removes the temporary private key from the key store
+        $certificate.Dispose()
+    }
+    Write-Output (Invoke-RestMethod @splatGetTokenParams).access_token
+}
 #endregion
 
 try {
     Write-Information 'Starting Oracle-ERP-Cloud account entitlement import'
 
-    $base64AuthInfo = [System.Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes("$($actionContext.Configuration.UserName):$($actionContext.Configuration.Password)"))
+    $accessToken = Get-Oracle-ERP-CloudAccessToken
     $headers = @{
-        Authorization  = "Basic $base64AuthInfo"
+        Authorization  = "Bearer $accessToken"
         Accept         = 'application/json'
         'Content-Type' = 'application/json'
     }

@@ -1,32 +1,85 @@
 [
     {
-        "key": "UserName",
-        "type": "input",
-        "defaultValue": "",
-        "templateOptions": {
-            "label": "UserName",
-            "description": "The UserName to connect to the API",
-            "required": true
-        }
-    },
-    {
-        "key": "Password",
-        "type": "input",
-        "defaultValue": "",
-        "templateOptions": {
-            "type": "password",
-            "label": "Password",
-            "description": "The password to connect to the API",
-            "required": true
-        }
-    },
-    {
         "key": "BaseUrl",
         "type": "input",
         "defaultValue": "https://<tenant>.oraclecloud.com",
         "templateOptions": {
             "label": "BaseUrl",
             "description": "The URL to the API.",
+            "required": true
+        }
+    },
+    {
+        "key": "IdentityDomainUrl",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "label": "Identity domain (Token) URL",
+            "placeholder": "https://idcs-<id>.identity.oraclecloud.com",
+            "description": "The URL of the Fusion Applications identity domain. The connector requests the access token from <Identity domain URL>/oauth2/v1/token.",
+            "required": true
+        }
+    },
+    {
+        "key": "ClientId",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "label": "Client ID",
+            "description": "The client ID of the confidential application in the identity domain.",
+            "required": true
+        }
+    },
+    {
+        "key": "Scope",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "label": "Scope",
+            "placeholder": "urn:opc:resource:fa:instanceid=<fa-instance-id>urn:opc:resource:consumer::all",
+            "description": "The Fusion Applications scope added to the confidential application: the primary audience followed by the resource scope.",
+            "required": true
+        }
+    },
+    {
+        "key": "UserName",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "label": "UserName",
+            "description": "The Oracle Fusion user the connector acts as. It is the subject of the JWT user assertion and needs the roles to manage users and roles.",
+            "required": true
+        }
+    },
+    {
+        "key": "CertificateBase64String",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "type": "password",
+            "label": "Certificate Base64 string",
+            "description": "The certificate with private key (.pfx) as a Base64 string. It signs the JWT assertions; its public certificate is imported in the confidential application.",
+            "required": true
+        }
+    },
+    {
+        "key": "CertificatePassword",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "type": "password",
+            "label": "Certificate password",
+            "description": "The password of the .pfx certificate.",
+            "required": true
+        }
+    },
+    {
+        "key": "CertificateAlias",
+        "type": "input",
+        "defaultValue": "",
+        "templateOptions": {
+            "label": "Certificate alias",
+            "description": "The alias of the certificate in the confidential application. It is sent as the key ID (kid) in the JWT header.",
             "required": true
         }
     }
